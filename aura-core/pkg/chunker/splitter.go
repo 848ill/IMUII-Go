@@ -70,6 +70,14 @@ func (s *Splitter) split(text string, separators []string) []string {
 
 		// If a single piece is still larger than chunk size, recurse with next separator
 		if pieceLen > s.ChunkSize && len(newSeparators) > 0 {
+			if len(currentDoc) > 0 {
+				doc := strings.Join(currentDoc, separator)
+				if strings.TrimSpace(doc) != "" {
+					finalChunks = append(finalChunks, strings.TrimSpace(doc))
+				}
+				currentDoc = nil
+				total = 0
+			}
 			subChunks := s.split(piece, newSeparators)
 			finalChunks = append(finalChunks, subChunks...)
 		} else {

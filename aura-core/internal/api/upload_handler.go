@@ -66,38 +66,29 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
-	cleanFileName := strings.ReplaceAll(header.Filename, " ", "_")
-	storagePath := fmt.Sprintf("%s/%d_%s", uploadType, time.Now().Unix(), cleanFileName)
-
-	var publicURL string
-	if h.supabaseClient != nil {
-		pURL, err := h.supabaseClient.UploadFile(r.Context(), "chat-files", storagePath, contentType, fileData)
-		if err != nil {
-			log.Printf("[Upload] Warning: Supabase storage upload failed (%v), proceeding with in-memory parsing", err)
-		} else {
-			publicURL = pURL
-		}
+	// Whitelist allowed extensions
+	switch ext {
+	case ".pdf", ".txt", ".csv", ".md":
+		// Allowed
+	default:
+		http.Error(w, "Format berkas tidak didukung (hanya .pdf, .txt, .csv, .md)", http.StatusBadRequest)
+		return
 	}
 
-	// Case 1: Student Document (KRS, KHS, Transkrip)
+	cleanFileName := strings.ReplaceAll(header.Filename, " ", "_")
+
+	// Case 1: Student Document (KRS, KHS, Transkrip) -> STRICT IN-MEMORY PRIVACY (ZERO PERSISTENCE)
 	if uploadType == "student_doc" {
 		var extractedText string
 
-		// If public URL is available and file is PDF, use Jina Reader for high-accuracy layout & table extraction
-		if publicURL != "" && (ext == ".pdf" || ext == ".html") && h.jinaClient != nil {
-			readerResp, err := h.jinaClient.ReadURL(r.Context(), publicURL)
-			if err == nil && len(readerResp.Data.Content) > 0 {
-				extractedText = readerResp.Data.Content
-			}
-		}
-
-		// Fallback for text/csv files or if Jina fails
-		if extractedText == "" && (ext == ".txt" || ext == ".csv" || ext == ".md") {
+		if ext == ".pdf" {
+			extractedText = extractPDFTextInMemory(fileData)
+		} else {
 			extractedText = string(fileData)
 		}
 
-		if extractedText == "" {
-			extractedText = fmt.Sprintf("Berkas akademik %s berhasil diunggah (%d bytes). Mohon sebutkan rincian nilai atau SKS yang ingin Anda konsultasikan jika teks tabel tidak otomatis terbaca.", header.Filename, len(fileData))
+		if strings.TrimSpace(extractedText) == "" {
+			extractedText = fmt.Sprintf("Berkas akademik %s berhasil dianalisis (%d bytes di RAM). Silakan sebutkan rincian nilai atau SKS yang ingin Anda konsultasikan jika teks tabel memerlukan konfirmasi tambahan.", header.Filename, len(fileData))
 		}
 
 		summary := generateStudentDocSummary(header.Filename, extractedText)
@@ -107,10 +98,10 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 			Success:          true,
 			Type:             "student_doc",
 			FileName:         header.Filename,
-			FileURL:          publicURL,
+			FileURL:          "in-memory://session",
 			ExtractedContent: extractedText,
 			Summary:          summary,
-			Message:          "Dokumen akademik mahasiswa berhasil diunggah dan dianalisis!",
+			Message:          "Dokumen akademik mahasiswa berhasil dianalisis murni di dalam memori (Zero Persistence Privacy)!",
 		})
 		return
 	}
@@ -120,6 +111,18 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		if !h.verifyAdmin(r) {
 			http.Error(w, "Unauthorized: Kunci otorisasi admin diperlukan untuk mengunggah regulasi resmi", http.StatusUnauthorized)
 			return
+		}
+
+		storagePath := fmt.Sprintf("regulation/%d_%s", time.Now().Unix(), cleanFileName)
+		var publicURL string
+		if h.supabaseClient != nil {
+			pURL, err := h.supabaseClient.UploadFile(r.Context(), "chat-files", storagePath, contentType, fileData)
+			if err != nil {
+				log.Printf("[Upload] Error: Supabase storage upload failed: %v", err)
+				http.Error(w, "Gagal mengunggah regulasi ke storage cloud: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+			publicURL = pURL
 		}
 
 		if publicURL == "" {
@@ -139,7 +142,7 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 			URL:      publicURL,
 		}
 
-		// Asynchronously or synchronously ingest into Pinecone
+		// Asynchronously ingest into Pinecone
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			defer cancel()
@@ -162,6 +165,67 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Error(w, "Invalid upload type", http.StatusBadRequest)
+}
+
+// extractPDFTextInMemory extracts printable text and academic records from PDF bytes in RAM
+func extractPDFTextInMemory(data []byte) string {
+	var sb strings.Builder
+	inParen := false
+	var currentWord strings.Builder
+
+	for i := 0; i < len(data); i++ {
+		b := data[i]
+		if b == '(' && (i == 0 || data[i-1] != '\\') {
+			inParen = true
+			currentWord.Reset()
+		} else if b == ')' && (i == 0 || data[i-1] != '\\') {
+			if inParen {
+				w := currentWord.String()
+				if len(strings.TrimSpace(w)) > 0 {
+					sb.WriteString(w)
+					sb.WriteString(" ")
+				}
+				inParen = false
+			}
+		} else if inParen {
+			currentWord.WriteByte(b)
+		}
+	}
+
+	res := strings.TrimSpace(sb.String())
+	if len(res) >= 80 {
+		return res
+	}
+
+	// Fallback heuristic: extract text streams from PDF objects
+	var lines []string
+	var curr []byte
+	for _, b := range data {
+		if (b >= 32 && b <= 126) || b == '\n' || b == '\t' {
+			curr = append(curr, b)
+		} else {
+			if len(curr) >= 8 {
+				s := string(curr)
+				low := strings.ToLower(s)
+				if strings.Contains(low, "sks") || 
+				   strings.Contains(low, "nilai") || 
+				   strings.Contains(low, "ipk") || 
+				   strings.Contains(low, "ips") || 
+				   strings.Contains(low, "informatika") ||
+				   strings.Contains(low, "semester") ||
+				   strings.Contains(low, "studi") {
+					lines = append(lines, strings.TrimSpace(s))
+				}
+			}
+			curr = nil
+		}
+	}
+
+	if len(lines) > 0 {
+		return strings.Join(lines, "\n")
+	}
+
+	return res
 }
 
 func generateStudentDocSummary(filename, text string) string {

@@ -153,6 +153,8 @@ func (c *Client) Stream(ctx context.Context, messages []Message, temperature flo
 	}
 
 	scanner := bufio.NewScanner(resp.Body)
+	buf := make([]byte, 64*1024)
+	scanner.Buffer(buf, 1024*1024) // Support large SSE delta payload lines up to 1MB
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():

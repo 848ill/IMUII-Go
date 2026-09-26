@@ -47,7 +47,7 @@ func Load() *Config {
 		Port: getEnvInt("PORT", 8090),
 		Env:  getEnv("ENV", "development"),
 
-		AdminAPIKey: getEnv("ADMIN_API_KEY", "aura-admin-secret-fti-2026"),
+		AdminAPIKey: getEnv("ADMIN_API_KEY", ""),
 
 		DeepSeekAPIKey:  getEnv("DEEPSEEK_API_KEY", ""),
 		DeepSeekBaseURL: getEnv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
@@ -61,7 +61,7 @@ func Load() *Config {
 		JinaReaderBaseURL: getEnv("JINA_READER_BASE_URL", "https://r.jina.ai"),
 
 		PineconeAPIKey: getEnv("PINECONE_API_KEY", ""),
-		PineconeIndex:  getEnv("PINECONE_INDEX", "imuiirags2"),
+		PineconeIndex:  getEnv("PINECONE_INDEX", "aurarags"),
 		PineconeHost:   getEnv("PINECONE_HOST", ""),
 
 		SupabaseURL:     getEnv("SUPABASE_URL", ""),

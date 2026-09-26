@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -38,20 +39,28 @@ func NewHandler(
 }
 
 func (h *Handler) verifyAdmin(r *http.Request) bool {
-	if h.adminKey == "" {
-		return true
+	expectedKey := strings.TrimSpace(h.adminKey)
+	if expectedKey == "" {
+		return false // Fail-closed: reject if adminKey is unconfigured
 	}
-	if r.Header.Get("X-Admin-Key") == h.adminKey {
-		return true
+
+	providedKey := r.Header.Get("X-Admin-Key")
+	if providedKey == "" {
+		authHeader := r.Header.Get("Authorization")
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			providedKey = strings.TrimPrefix(authHeader, "Bearer ")
+		}
 	}
-	authHeader := r.Header.Get("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") && strings.TrimPrefix(authHeader, "Bearer ") == h.adminKey {
-		return true
+	if providedKey == "" {
+		providedKey = r.FormValue("adminKey")
 	}
-	if r.FormValue("adminKey") == h.adminKey {
-		return true
+
+	providedKey = strings.TrimSpace(providedKey)
+	if len(providedKey) == 0 {
+		return false
 	}
-	return false
+
+	return subtle.ConstantTimeCompare([]byte(providedKey), []byte(expectedKey)) == 1
 }
 
 // Health checks system status and operational telemetry
@@ -72,6 +81,9 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+
+	// Limit request body to 1MB to prevent memory exhaustion
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
 	var req models.ChatRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -104,6 +116,7 @@ func (h *Handler) ChatStream(w http.ResponseWriter, r *http.Request) {
 
 	var req models.ChatRequest
 	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
 			return
