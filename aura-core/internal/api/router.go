@@ -17,6 +17,9 @@ func NewRouter(h *Handler, staticDir string) http.Handler {
 	mux.HandleFunc("GET /api/chat/stream", h.ChatStream)
 	mux.HandleFunc("POST /api/ingest", h.Ingest)
 	mux.HandleFunc("POST /api/upload", h.Upload)
+	mux.HandleFunc("POST /api/ml/classify", h.MLClassify)
+	mux.HandleFunc("POST /api/ml/predict", h.MLPredict)
+	mux.HandleFunc("GET /api/ml/metrics", h.MLMetrics)
 
 	// Web UI Static Files & Pages
 	if staticDir == "" {
@@ -34,6 +37,9 @@ func NewRouter(h *Handler, staticDir string) http.Handler {
 			return
 		case "/chat":
 			serveAuthPage(w, r, staticDir, "chat.html")
+			return
+		case "/ml":
+			serveAuthPage(w, r, staticDir, "ml.html")
 			return
 		case "/login":
 			serveAuthPage(w, r, staticDir, "login.html")

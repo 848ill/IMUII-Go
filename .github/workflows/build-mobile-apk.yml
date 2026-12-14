@@ -1,0 +1,55 @@
+name: Build AURA UII Mobile APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'aura-core/mobile/**'
+      - '.github/workflows/build-mobile-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: aura-core/mobile
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare APK Asset
+        run: cp aura-core/mobile/app/build/outputs/apk/debug/app-debug.apk AURA-UII-Mobile.apk
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AURA-UII-Mobile-APK
+          path: AURA-UII-Mobile.apk
+
+      - name: Publish Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0-fsd-mobile >/dev/null 2>&1; then
+            gh release upload v1.0-fsd-mobile AURA-UII-Mobile.apk --clobber
+          else
+            gh release create v1.0-fsd-mobile AURA-UII-Mobile.apk \
+              --title "AURA UII Mobile v1.0 (FSD Implementation)" \
+              --notes "Build APK Android resmi AURA UII Mobile terintegrasi Supabase, Google Login, Two-Stage RAG API, serta Machine Learning klasik (KNN, Multiple Linear Regression, Multinomial Naive Bayes)."
+          fi

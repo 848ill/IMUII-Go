@@ -106,5 +106,24 @@ Buka di browser: **[http://localhost:8090](http://localhost:8090)**
 | `/api/health` | `GET` | Healthcheck & operational telemetry |
 | `/api/chat` | `POST` | Tanya jawab sinkron (JSON response) |
 | `/api/chat/stream` | `POST` / `GET` | Server-Sent Events (SSE) token streaming real-time |
-| `/api/ingest` | `POST` | Trigger ingesti dokumen baru |
-| `/` | `GET` | Web Chat UI |
+| `/api/ingest` | `POST` | Trigger ingesti dokumen baru (Admin Key) |
+| `/api/upload` | `POST` | Upload KHS/Transkrip Zero-Persistence (RAM) atau Regulasi (Admin) |
+| `/api/ml/predict` | `POST` | Prediksi Risiko Masa Studi (KNN `k=5`) & Estimasi Semester Lulus (Multiple Linear Regression) |
+| `/api/ml/classify` | `POST` | Klasifikasi Otomatis 5 Kluster Regulasi UII (Multinomial Naive Bayes) |
+| `/api/ml/metrics` | `GET` | Metrik Evaluasi 5-Fold Stratified Cross-Validation (Accuracy, F1, RMSE, R²) |
+| `/` · `/chat` · `/ml` · `/faq` | `GET` | Web UI, Workspace Chat, ML Studio & Mobile–Web Sync, FAQ |
+
+---
+
+## 📱 Aplikasi Mobile Android (`mobile/`) & Sinkronisasi Supabase
+
+Aplikasi pendamping Android native (`aura-core/mobile/`) dibangun dengan Kotlin + Material 3 dan terintegrasi langsung dengan backend AURA Core serta Supabase (`Google Login` via Chrome Custom Tabs + `aurauii://auth/callback`, `chat_sessions`, `chat_messages`, dan `ml_predictions`):
+
+- **Unduh APK Rilis Terbaru**: [AURA-UII-Mobile.apk](https://github.com/848ill/IMUII-Go/releases/download/v1.0-fsd-mobile/AURA-UII-Mobile.apk)
+- **Build Lokal (Android Studio / Gradle 8.7 + JDK 17)**:
+  ```bash
+  cd aura-core/mobile
+  gradle assembleDebug
+  ```
+- **Migrasi Tabel Sinkronisasi ML Supabase**: Jalankan `migrations/001_initial_schema.sql` dan `migrations/002_ml_predictions.sql` pada SQL Editor Supabase.
+

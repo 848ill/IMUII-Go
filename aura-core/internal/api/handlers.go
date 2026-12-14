@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"aurauii/aura-core/internal/ml"
 	"aurauii/aura-core/internal/models"
 	"aurauii/aura-core/internal/rag"
 	"aurauii/aura-core/pkg/jina"
@@ -19,6 +20,7 @@ type Handler struct {
 	ingestor       *rag.Ingestor
 	supabaseClient *supabase.Client
 	jinaClient     *jina.Client
+	mlService      *ml.Service
 	adminKey       string
 }
 
@@ -34,6 +36,7 @@ func NewHandler(
 		ingestor:       ingestor,
 		supabaseClient: supabaseClient,
 		jinaClient:     jinaClient,
+		mlService:      ml.NewService(),
 		adminKey:       adminKey,
 	}
 }

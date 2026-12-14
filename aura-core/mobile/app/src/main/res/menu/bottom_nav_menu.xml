@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_chat"
+        android:icon="@drawable/ic_chat"
+        android:title="Chat AI" />
+    <item
+        android:id="@+id/nav_ml"
+        android:icon="@drawable/ic_ml"
+        android:title="Prediksi ML" />
+    <item
+        android:id="@+id/nav_khs"
+        android:icon="@drawable/ic_doc"
+        android:title="Cek KHS" />
+    <item
+        android:id="@+id/nav_account"
+        android:icon="@drawable/ic_person"
+        android:title="Akun &amp; Sync" />
+</menu>

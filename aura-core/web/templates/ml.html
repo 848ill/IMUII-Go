@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AURA ML Studio — Prediksi Risiko Studi & Klasifikasi Topik UII</title>
+  <meta name="description" content="Modul Machine Learning klasik (KNN, Regresi Linear, Multinomial Naive Bayes) terintegrasi sinkronisasi Mobile-Web via Supabase untuk AURA UII.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #090b0f;
+      --surface-panel: #10131a;
+      --surface-elevated: #151923;
+      --border-hairline: rgba(226, 232, 240, 0.09);
+      --border-active: rgba(148, 163, 184, 0.25);
+    }
+    body {
+      background-color: var(--bg-canvas);
+      color: #e2e8f0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      letter-spacing: -0.012em;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .panel {
+      background: var(--surface-panel);
+      border: 1px solid var(--border-hairline);
+    }
+    .tab-btn[aria-selected="true"] {
+      background: #f8fafc;
+      color: #090b0f;
+    }
+    .bar-fill {
+      transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-slate-700 selection:text-white">
+  <!-- Supabase config injected by Go router -->
+  <div id="supabase-config" data-url="" data-key="" class="hidden"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 bg-[#090b0f]/85 backdrop-blur-xl border-b border-slate-200/[0.08]">
+    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-6">
+        <a href="/" class="flex items-center gap-2.5 group">
+          <div class="w-8 h-8 rounded-lg bg-slate-100/[0.07] border border-slate-100/[0.12] flex items-center justify-center text-white font-semibold text-xs mono">AU</div>
+          <span class="font-semibold text-white text-sm tracking-tight">AURA UII</span>
+          <span class="text-[11px] mono text-slate-400">ML Studio</span>
+        </a>
+        <nav class="hidden md:flex items-center gap-5 text-xs text-slate-400 font-medium">
+          <a href="/chat" class="hover:text-white transition">Workspace Chat</a>
+          <a href="/ml" class="text-white">Prediksi ML</a>
+          <a href="/faq" class="hover:text-white transition">FAQ Regulasi</a>
+        </nav>
+      </div>
+      <div class="flex items-center gap-3 text-xs">
+        <span id="auth-status-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100/[0.05] border border-slate-200/[0.1] text-slate-300 mono text-[11px]">
+          <span id="auth-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          <span id="auth-label">Mode Tamu</span>
+        </span>
+        <a id="auth-action-btn" href="/login" class="px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold hover:bg-slate-200 transition">
+          Masuk Google
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-10 space-y-8">
+    <!-- Top Summary Header -->
+    <section class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-slate-200/[0.08] pb-8">
+      <div class="space-y-2 max-w-2xl">
+        <p class="text-[11px] mono uppercase tracking-widest text-sky-400">Fundamen Sains Data · Classical ML + Mobile–Web Sync</p>
+        <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Prediksi Risiko Masa Studi &amp; Klasifikasi Regulasi</h1>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Melengkapi mesin AI Two-Stage RAG dengan tiga algoritma Machine Learning klasik — <strong class="text-white">KNN (k=5)</strong>, <strong class="text-white">Multiple Linear Regression</strong>, dan <strong class="text-white">Multinomial Naive Bayes</strong> — yang tersinkronisasi antara Aplikasi Mobile Android dan Web melalui Supabase.
+        </p>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="inline-flex p-1 rounded-xl bg-slate-100/[0.04] border border-slate-200/[0.08] self-start" role="tablist">
+        <button id="tab-predict" role="tab" aria-selected="true" onclick="switchTab('predict')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 transition cursor-pointer">
+          Prediksi Studi (KNN + Regresi)
+        </button>
+        <button id="tab-classify" role="tab" aria-selected="false" onclick="switchTab('classify')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 transition cursor-pointer">
+          Klasifikasi Topik (Naive Bayes)
+        </button>
+        <button id="tab-metrics" role="tab" aria-selected="false" onclick="switchTab('metrics')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 transition cursor-pointer">
+          Evaluasi 5-Fold CV
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 1: KNN + Linear Regression Academic Risk Predictor -->
+    <section id="panel-predict" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <!-- Input Form -->
+      <div class="lg:col-span-5 panel rounded-2xl p-6 space-y-5">
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold text-white">Profil Akademik Mahasiswa</h2>
+          <p class="text-xs text-slate-400">Masukkan data KHS/transkrip terbaru untuk diproses model KNN &amp; Regresi Linear.</p>
+        </div>
+
+        <form id="predict-form" onsubmit="runAcademicPrediction(event)" class="space-y-4">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="in-semester" class="block text-[11px] mono uppercase text-slate-400 mb-1.5">Semester Saat Ini</label>
+              <input id="in-semester" type="number" min="1" max="14" value="6" required class="w-full px-3 py-2.5 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white mono focus:outline-none focus:border-sky-400">
+            </div>
+            <div>
+              <label for="in-sks" class="block text-[11px] mono uppercase text-slate-400 mb-1.5">Total SKS Lulus</label>
+              <input id="in-sks" type="number" min="0" max="180" value="112" required class="w-full px-3 py-2.5 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white mono focus:outline-none focus:border-sky-400">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="in-ipk" class="block text-[11px] mono uppercase text-slate-400 mb-1.5">IPK Kumulatif</label>
+              <input id="in-ipk" type="number" step="0.01" min="0" max="4" value="3.35" required class="w-full px-3 py-2.5 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white mono focus:outline-none focus:border-sky-400">
+            </div>
+            <div>
+              <label for="in-ips" class="block text-[11px] mono uppercase text-slate-400 mb-1.5">IPS Semester Lalu</label>
+              <input id="in-ips" type="number" step="0.01" min="0" max="4" value="3.45" required class="w-full px-3 py-2.5 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white mono focus:outline-none focus:border-sky-400">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="in-d" class="block text-[11px] mono uppercase text-slate-400 mb-1.5">Jumlah Nilai D</label>
+              <input id="in-d" type="number" min="0" max="20" value="0" required class="w-full px-3 py-2.5 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white mono focus:outline-none focus:border-sky-400">
+            </div>
+            <div>
+              <label for="in-e" class="block text-[11px] mono uppercase text-slate-400 mb-1.5">Jumlah Nilai E</label>
+              <input id="in-e" type="number" min="0" max="15" value="0" required class="w-full px-3 py-2.5 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white mono focus:outline-none focus:border-sky-400">
+            </div>
+          </div>
+
+          <label class="flex items-center gap-3 pt-1 cursor-pointer select-none">
+            <input id="in-metopen" type="checkbox" checked class="w-4 h-4 rounded accent-sky-400">
+            <span class="text-xs text-slate-200">Sudah lulus mata kuliah <strong class="text-white">Metodologi Penelitian</strong> (min. nilai C)</span>
+          </label>
+
+          <button type="submit" id="btn-predict" class="w-full py-2.5 px-4 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs transition cursor-pointer">
+            Jalankan Prediksi KNN &amp; Regresi Linear
+          </button>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" onclick="loadPreset('aman')" class="px-2.5 py-1 rounded-lg bg-slate-100/[0.05] hover:bg-slate-100/[0.1] text-[11px] text-slate-300 cursor-pointer">Contoh: Aman</button>
+            <button type="button" onclick="loadPreset('waspada')" class="px-2.5 py-1 rounded-lg bg-slate-100/[0.05] hover:bg-slate-100/[0.1] text-[11px] text-slate-300 cursor-pointer">Contoh: Waspada</button>
+            <button type="button" onclick="loadPreset('kritis')" class="px-2.5 py-1 rounded-lg bg-slate-100/[0.05] hover:bg-slate-100/[0.1] text-[11px] text-slate-300 cursor-pointer">Contoh: Berisiko DO</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Result Output -->
+      <div class="lg:col-span-7 space-y-6">
+        <div id="predict-result" class="panel rounded-2xl p-6 space-y-6">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <span class="text-[11px] mono uppercase text-slate-400">Hasil Klasifikasi Risiko Studi (KNN k=5)</span>
+              <h3 id="res-risk-label" class="text-xl font-bold text-white mt-1">Siap dihitung</h3>
+            </div>
+            <span id="res-confidence" class="px-3 py-1 rounded-full text-xs mono font-semibold bg-slate-100/[0.07] text-slate-200">--%</span>
+          </div>
+
+          <!-- 3 Key KPI Strip -->
+          <div class="grid grid-cols-3 gap-4 border-y border-slate-200/[0.08] py-4">
+            <div>
+              <p class="text-[11px] text-slate-400">Estimasi Lulus (Regresi)</p>
+              <p id="res-grad-sem" class="text-lg font-bold text-white mono mt-0.5">--</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400">Kuota Maks. SKS</p>
+              <p id="res-max-sks" class="text-lg font-bold text-white mono mt-0.5">--</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400">Status Sempro FTI</p>
+              <p id="res-sempro" class="text-lg font-bold text-white mt-0.5">--</p>
+            </div>
+          </div>
+
+          <!-- Probabilities -->
+          <div id="res-probs" class="space-y-2.5"></div>
+
+          <!-- Recommendations -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mono">Rekomendasi Strategis DPA Virtual</h4>
+            <ul id="res-recs" class="space-y-1.5 text-xs text-slate-200 leading-relaxed list-disc pl-5"></ul>
+          </div>
+
+          <!-- Nearest Neighbors Table -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mono">5 Tetangga Terdekat (Euclidean Z-Score)</h4>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs mono">
+                <thead class="text-slate-400 border-b border-slate-200/[0.08]">
+                  <tr>
+                    <th class="py-1.5 pr-3">Sem</th>
+                    <th class="py-1.5 pr-3">SKS</th>
+                    <th class="py-1.5 pr-3">IPK</th>
+                    <th class="py-1.5 pr-3">Label</th>
+                    <th class="py-1.5 text-right">Jarak</th>
+                  </tr>
+                </thead>
+                <tbody id="res-neighbors" class="divide-y divide-slate-200/[0.06] text-slate-300"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Synced Mobile + Web History (Supabase) -->
+        <div class="panel rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Riwayat Sinkronisasi Mobile &amp; Web (Supabase)</h3>
+              <p id="sync-subtitle" class="text-xs text-slate-400">Masuk dengan akun Google yang sama di Aplikasi Mobile &amp; Web untuk sinkronisasi otomatis.</p>
+            </div>
+            <button onclick="loadSyncHistory()" class="px-3 py-1.5 rounded-lg bg-slate-100/[0.06] hover:bg-slate-100/[0.12] text-xs text-slate-200 cursor-pointer">Muat Ulang</button>
+          </div>
+          <div id="sync-history-list" class="space-y-2 text-xs text-slate-400">
+            Belum ada riwayat tersinkronisasi.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Multinomial Naive Bayes Topic Classifier -->
+    <section id="panel-classify" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-5 panel rounded-2xl p-6 space-y-4">
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold text-white">Uji Klasifikasi Topik Pertanyaan</h2>
+          <p class="text-xs text-slate-400">Model Multinomial Naive Bayes dilatih dari 65 skenario resmi UII-Bench-50 &amp; Study-Cases-15 (5 kluster regulasi).</p>
+        </div>
+        <form onsubmit="runTopicClassification(event)" class="space-y-4">
+          <textarea id="in-query" rows="4" required placeholder="Contoh: Berapa batas maksimal similarity Turnitin untuk sidang skripsi FTI UII?" class="w-full px-3.5 py-3 rounded-xl bg-[#090b0f] border border-slate-200/[0.1] text-sm text-white focus:outline-none focus:border-sky-400">Berapa batas maksimal similarity Turnitin untuk sidang skripsi FTI UII?</textarea>
+          <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs transition cursor-pointer">
+            Klasifikasi dengan Naive Bayes
+          </button>
+        </form>
+      </div>
+
+      <div class="lg:col-span-7 panel rounded-2xl p-6 space-y-5">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <span class="text-[11px] mono uppercase text-slate-400">Kluster Terprediksi</span>
+            <h3 id="nb-cluster" class="text-xl font-bold text-white mt-1">--</h3>
+          </div>
+          <span id="nb-conf" class="px-3 py-1 rounded-full text-xs mono font-semibold bg-sky-400/15 text-sky-300">--%</span>
+        </div>
+        <div id="nb-probs" class="space-y-3"></div>
+        <div class="pt-3 border-t border-slate-200/[0.08]">
+          <span class="text-[11px] mono uppercase text-slate-400">Token Fitur Aktif</span>
+          <div id="nb-tokens" class="flex flex-wrap gap-1.5 mt-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 5-Fold Cross-Validation Metrics -->
+    <section id="panel-metrics" class="hidden space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="panel rounded-2xl p-6 space-y-3">
+          <p class="text-[11px] mono uppercase text-sky-400">Model 1 · Klasifikasi Teks</p>
+          <h3 class="text-base font-bold text-white">Multinomial Naive Bayes</h3>
+          <p id="m-nb-acc" class="text-3xl font-bold text-white mono">--%</p>
+          <p id="m-nb-detail" class="text-xs text-slate-400 leading-relaxed">Memuat metrik 5-fold cross-validation...</p>
+        </div>
+        <div class="panel rounded-2xl p-6 space-y-3">
+          <p class="text-[11px] mono uppercase text-emerald-400">Model 2 · Klasifikasi Risiko</p>
+          <h3 class="text-base font-bold text-white">K-Nearest Neighbors (k=5)</h3>
+          <p id="m-knn-acc" class="text-3xl font-bold text-white mono">--%</p>
+          <p id="m-knn-detail" class="text-xs text-slate-400 leading-relaxed">Memuat metrik 5-fold cross-validation...</p>
+        </div>
+        <div class="panel rounded-2xl p-6 space-y-3">
+          <p class="text-[11px] mono uppercase text-amber-400">Model 3 · Estimasi Lulus</p>
+          <h3 class="text-base font-bold text-white">Multiple Linear Regression</h3>
+          <p id="m-reg-r2" class="text-3xl font-bold text-white mono">R² --</p>
+          <p id="m-reg-detail" class="text-xs text-slate-400 leading-relaxed">Memuat metrik 5-fold cross-validation...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let sb = null;
+    let currentUser = null;
+
+    async function initSupabase() {
+      const el = document.getElementById('supabase-config');
+      const url = el?.dataset.url;
+      const key = el?.dataset.key;
+      if (!url || !key || !window.supabase) return;
+
+      sb = window.supabase.createClient(url, key);
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.user) {
+        currentUser = session.user;
+        document.getElementById('auth-dot').className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        document.getElementById('auth-label').textContent = currentUser.email || 'Terhubung';
+        const btn = document.getElementById('auth-action-btn');
+        btn.textContent = 'Keluar';
+        btn.href = '#';
+        btn.onclick = async (e) => {
+          e.preventDefault();
+          await sb.auth.signOut();
+          window.location.reload();
+        };
+        document.getElementById('sync-subtitle').textContent = `Tersinkronisasi dengan Supabase sebagai ${currentUser.email}.`;
+        loadSyncHistory();
+      }
+    }
+
+    function switchTab(name) {
+      ['predict', 'classify', 'metrics'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== name);
+        document.getElementById(`tab-${t}`).setAttribute('aria-selected', t === name ? 'true' : 'false');
+      });
+    }
+
+    function loadPreset(type) {
+      const presets = {
+        aman: { sem: 6, sks: 118, ipk: 3.62, ips: 3.70, d: 0, e: 0, metopen: true },
+        waspada: { sem: 7, sks: 98, ipk: 2.55, ips: 2.40, d: 3, e: 1, metopen: false },
+        kritis: { sem: 8, sks: 74, ipk: 1.82, ips: 1.65, d: 5, e: 3, metopen: false }
+      };
+      const p = presets[type];
+      document.getElementById('in-semester').value = p.sem;
+      document.getElementById('in-sks').value = p.sks;
+      document.getElementById('in-ipk').value = p.ipk;
+      document.getElementById('in-ips').value = p.ips;
+      document.getElementById('in-d').value = p.d;
+      document.getElementById('in-e').value = p.e;
+      document.getElementById('in-metopen').checked = p.metopen;
+      document.getElementById('predict-form').requestSubmit();
+    }
+
+    async function runAcademicPrediction(e) {
+      if (e) e.preventDefault();
+      const payload = {
+        semester: parseInt(document.getElementById('in-semester').value, 10),
+        sks_lulus: parseInt(document.getElementById('in-sks').value, 10),
+        ipk: parseFloat(document.getElementById('in-ipk').value),
+        ips_terakhir: parseFloat(document.getElementById('in-ips').value),
+        jumlah_nilai_d: parseInt(document.getElementById('in-d').value, 10),
+        jumlah_nilai_e: parseInt(document.getElementById('in-e').value, 10),
+        lulus_metopen: document.getElementById('in-metopen').checked
+      };
+
+      const resp = await fetch('/api/ml/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+
+      const colorMap = ['text-emerald-400', 'text-amber-400', 'text-rose-400'];
+      const riskEl = document.getElementById('res-risk-label');
+      riskEl.textContent = data.risk_label;
+      riskEl.className = `text-xl font-bold mt-1 ${colorMap[data.risk_class] || 'text-white'}`;
+
+      document.getElementById('res-confidence').textContent = `${(data.confidence * 100).toFixed(1)}% yakin`;
+      document.getElementById('res-grad-sem').textContent = `Sem. ${data.predicted_grad_semester.toFixed(1)}`;
+      document.getElementById('res-max-sks').textContent = `${data.max_sks_next_semester} SKS`;
+      const semproEl = document.getElementById('res-sempro');
+      semproEl.textContent = data.eligible_sempro ? 'Layak' : 'Belum Layak';
+      semproEl.className = `text-lg font-bold mt-0.5 ${data.eligible_sempro ? 'text-emerald-400' : 'text-amber-400'}`;
+
+      const probsEl = document.getElementById('res-probs');
+      probsEl.innerHTML = Object.entries(data.class_probabilities).map(([label, val]) => `
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">${label}</span>
+            <span class="mono text-slate-400">${(val * 100).toFixed(1)}%</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-100/[0.06] overflow-hidden">
+            <div class="bar-fill h-full bg-sky-400 rounded-full" style="width:${(val * 100).toFixed(1)}%"></div>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('res-recs').innerHTML = (data.recommendations || [])
+        .map(r => `<li>${r}</li>`).join('');
+
+      document.getElementById('res-neighbors').innerHTML = (data.nearest_neighbors || [])
+        .map(n => `
+          <tr>
+            <td class="py-1.5 pr-3">${n.semester}</td>
+            <td class="py-1.5 pr-3">${n.sks_lulus}</td>
+            <td class="py-1.5 pr-3">${n.ipk.toFixed(2)}</td>
+            <td class="py-1.5 pr-3 font-sans">${n.risk_label}</td>
+            <td class="py-1.5 text-right text-slate-400">${n.distance.toFixed(3)}</td>
+          </tr>
+        `).join('');
+
+      // Sync to Supabase if logged in
+      if (sb && currentUser) {
+        await sb.from('ml_predictions').insert({
+          user_id: currentUser.id,
+          source_platform: 'web',
+          semester: payload.semester,
+          sks_lulus: payload.sks_lulus,
+          ipk: payload.ipk,
+          ips_terakhir: payload.ips_terakhir,
+          jumlah_nilai_d: payload.jumlah_nilai_d,
+          jumlah_nilai_e: payload.jumlah_nilai_e,
+          lulus_metopen: payload.lulus_metopen,
+          risk_class: data.risk_class,
+          risk_label: data.risk_label,
+          confidence: data.confidence,
+          predicted_grad_semester: data.predicted_grad_semester,
+          max_sks_next: data.max_sks_next_semester,
+          eligible_sempro: data.eligible_sempro
+        });
+        loadSyncHistory();
+      }
+    }
+
+    async function loadSyncHistory() {
+      const container = document.getElementById('sync-history-list');
+      if (!sb || !currentUser) {
+        container.textContent = 'Login Google terlebih dahulu untuk melihat sinkronisasi riwayat dari Aplikasi Mobile & Web.';
+        return;
+      }
+      const { data, error } = await sb
+        .from('ml_predictions')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(8);
+
+      if (error || !data || data.length === 0) {
+        container.textContent = 'Belum ada riwayat prediksi tersimpan pada akun ini.';
+        return;
+      }
+      container.innerHTML = data.map(item => `
+        <div class="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl bg-[#090b0f] border border-slate-200/[0.06]">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] mono uppercase ${item.source_platform === 'mobile' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-sky-400/15 text-sky-300'}">${item.source_platform}</span>
+              <span class="text-slate-100 font-medium">${item.risk_label}</span>
+            </div>
+            <p class="text-[11px] mono text-slate-400">Sem ${item.semester} · ${item.sks_lulus} SKS · IPK ${Number(item.ipk).toFixed(2)} · Est. Lulus Sem ${Number(item.predicted_grad_semester).toFixed(1)}</p>
+          </div>
+          <span class="text-[11px] mono text-slate-500 shrink-0">${new Date(item.created_at).toLocaleDateString('id-ID')}</span>
+        </div>
+      `).join('');
+    }
+
+    async function runTopicClassification(e) {
+      if (e) e.preventDefault();
+      const query = document.getElementById('in-query').value.trim();
+      if (!query) return;
+      const resp = await fetch('/api/ml/classify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+
+      document.getElementById('nb-cluster').textContent = `Kluster ${data.cluster_id}: ${data.cluster_name}`;
+      document.getElementById('nb-conf').textContent = `${(data.confidence * 100).toFixed(1)}%`;
+      document.getElementById('nb-probs').innerHTML = (data.probabilities || []).map(p => `
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-200">Kluster ${p.cluster_id} — ${p.cluster_name}</span>
+            <span class="mono text-slate-400">${(p.probability * 100).toFixed(1)}%</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-100/[0.06] overflow-hidden">
+            <div class="bar-fill h-full bg-sky-400 rounded-full" style="width:${(p.probability * 100).toFixed(1)}%"></div>
+          </div>
+        </div>
+      `).join('');
+      document.getElementById('nb-tokens').innerHTML = (data.tokens_used || [])
+        .map(t => `<span class="px-2 py-0.5 rounded bg-slate-100/[0.06] text-[11px] mono text-slate-300">${t}</span>`).join('');
+    }
+
+    async function loadMetrics() {
+      const resp = await fetch('/api/ml/metrics');
+      if (!resp.ok) return;
+      const m = await resp.json();
+      const nb = m.topic_classifier;
+      const ap = m.academic_predictor;
+
+      document.getElementById('m-nb-acc').textContent = `${(nb.accuracy * 100).toFixed(2)}%`;
+      document.getElementById('m-nb-detail').textContent =
+        `5-Fold Stratified CV (${nb.dataset_size} skenario, ${nb.vocab_size} fitur unigram+bigram). Macro Precision ${(nb.macro_precision*100).toFixed(2)}%, Recall ${(nb.macro_recall*100).toFixed(2)}%, F1 ${(nb.macro_f1*100).toFixed(2)}%.`;
+
+      document.getElementById('m-knn-acc').textContent = `${(ap.knn_accuracy * 100).toFixed(2)}%`;
+      document.getElementById('m-knn-detail').textContent =
+        `5-Fold Stratified CV (${ap.dataset_size} profil akademik, Z-Score Euclidean, k=5). Macro F1-Score ${(ap.knn_macro_f1*100).toFixed(2)}%.`;
+
+      document.getElementById('m-reg-r2').textContent = `R² ${ap.regression_r2.toFixed(4)}`;
+      document.getElementById('m-reg-detail').textContent =
+        `OLS Multiple Linear Regression untuk estimasi semester lulus. RMSE ${ap.regression_rmse.toFixed(3)} semester, MAE ${ap.regression_mae.toFixed(3)} semester.`;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initSupabase();
+      runAcademicPrediction();
+      runTopicClassification();
+      loadMetrics();
+    });
+  </script>
+</body>
+</html>
